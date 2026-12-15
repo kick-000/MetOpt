@@ -317,19 +317,17 @@ def plot_comparison(all_errors):
     ax.legend()
 
     save_plot(fig, "comparison.png")
-
 def main():
-
     print("Построение графиков...")
 
     result = optimize(
         rastrigin,
         BOUNDS,
         max_nfe=MAX_NFE,
-        seed=1
+        seed=1,
     )
 
-        X, Y, Z = create_grid()
+    X, Y, Z = create_grid()
     fig = plt.figure(figsize=(9, 7))
     ax = fig.add_subplot(projection="3d")
     surface = ax.plot_surface(X, Y, Z, cmap="viridis", rcount=150, ccount=150)
@@ -347,7 +345,6 @@ def main():
     plot_convergence(result)
 
     all_errors = compare_methods()
-
     plot_comparison(all_errors)
 
     print("\nВсе эксперименты завершены.")
