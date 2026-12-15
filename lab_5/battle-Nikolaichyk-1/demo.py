@@ -193,7 +193,7 @@ def compare_methods():
 
     methods = {
         "ГА": optimize_ga,
-        "NM": optimize_nm,
+        "NM с перезапусками": optimize_nm,
         "ГА + NM": optimize
     }
 
@@ -230,7 +230,7 @@ def compare_methods():
             elapsed = time.perf_counter() - start
 
 
-            if nfe > MAX_NFE or nfe != result["nfe"]:
+            if nfe != MAX_NFE or nfe != result["nfe"]:
                 raise RuntimeError("Ошибка учёта вычислений")
 
 
@@ -328,6 +328,19 @@ def main():
         max_nfe=MAX_NFE,
         seed=1
     )
+
+        X, Y, Z = create_grid()
+    fig = plt.figure(figsize=(9, 7))
+    ax = fig.add_subplot(projection="3d")
+    surface = ax.plot_surface(X, Y, Z, cmap="viridis", rcount=150, ccount=150)
+    ax.set(
+        xlabel="x₁",
+        ylabel="x₂",
+        zlabel="f(x)",
+        title="Поверхность функции Растригина",
+    )
+    fig.colorbar(surface, ax=ax, shrink=0.65, label="f(x)")
+    save_plot(fig, "surface.png")
 
     plot_contour(result)
     plot_population(result)
