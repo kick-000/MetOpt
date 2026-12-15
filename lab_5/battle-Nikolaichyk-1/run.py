@@ -1,134 +1,76 @@
+"""
+Запуск метода на тестовой функции с выводом аргументов, значения функции,
+числа вычислений и затраченного времени.
+
+    python run.py --func rastrigin --seed 1
+    python run.py --func rastrigin --runs 30          # серия запусков со статистикой
+"""
 import argparse
-import time
 import json
+import time
+
 import numpy as np
 
-from functions import rastrigin
+from functions import get_function
 from optimizer import optimize
 
 
-def run_once(seed, max_nfe):
-
-    bounds = [(-5.12, 5.12), (-5.12, 5.12)]
-    nfe = 0
-
-    # Независимый счётчик вычислений
-    def counted_f(x):
-        nonlocal nfe
-        nfe += 1
-        return rastrigin(x)
-
-    # Начало измерения времени
-    start = time.perf_counter()
-
-    result = optimize(
-        counted_f,
-        bounds,
-        max_nfe=max_nfe,
-        seed=seed
-    )
-
-    elapsed = time.perf_counter() - start
-
-    # Проверка бюджета
-    if nfe > max_nfe or nfe != result["nfe"]:
-        raise RuntimeError("Ошибка учёта вычислений")
-
-    x = result["x"]
-
-    # Независимая проверка найденного результата
-    value = float(rastrigin(x))
-
-    # Проверка точности
-    error = abs(value)
-    success = error <= 1e-4
-
-    status = "успех" if success else "неудача"
-
-    print(
-        f"seed={seed}  "
-        f"x* = ({x[0]:.10f}, {x[1]:.10f})  "
-        f"f(x*) = {value:.10e}  "
-        f"NFE = {nfe}  "
-        f"время = {elapsed:.4f} с  "
-        f"{status}"
-    )
-
-    return {
-        "func": "rastrigin",
-        "seed": seed,
-        "x1": float(x[0]),
-        "x2": float(x[1]),
-        "f": value,
-        "nfe": nfe,
-        "time_s": elapsed,
-        "success": success
-    }
+class BudgetExceeded(BaseException):
+    pass
 
 
-def main():
+class CountedF:
+    """Внешний счётчик вычислений (так же устроен счётчик на битве)."""
 
-    parser = argparse.ArgumentParser()
+    def __init__(self, tf, max_nfe):
+        self.tf, self.max_nfe, self.nfe = tf, max_nfe, 0
 
-    parser.add_argument(
-        "--func",
-        choices=["rastrigin"],
-        default="rastrigin"
-    )
+    def __call__(self, x):
+        self.nfe += 1
+        if self.nfe > self.max_nfe:
+            raise BudgetExceeded("Превышен бюджет вычислений")
+        return self.tf(x)
 
-    parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--max-nfe", type=int, default=10000)
 
-    args = parser.parse_args()
-
-    if args.runs < 1:
-        parser.error("Количество запусков должно быть положительным")
-
-    results = []
-
-    for i in range(args.runs):
-
-        result = run_once(
-            seed=args.seed + i,
-            max_nfe=args.max_nfe
-        )
-
-        results.append(result)
-
-        print("JSON:", json.dumps(result, ensure_ascii=False))
-
-    if args.runs > 1:
-
-        values = [r["f"] for r in results]
-        times = [r["time_s"] for r in results]
-        evaluations = [r["nfe"] for r in results]
-
-        success_rate = np.mean(
-            [r["success"] for r in results]
-        ) * 100
-
-        print("\nРезультаты")
-        print(f"Количество запусков: {args.runs}")
-        print(f"Лучшее f: {np.min(values):.10e}")
-        print(f"Медиана f: {np.median(values):.10e}")
-        print(f"Худшее f: {np.max(values):.10e}")
-        print(f"Доля успехов: {success_rate:.2f}%")
-        print(f"Среднее время: {np.mean(times):.4f} с")
-        print(f"Среднее NFE: {np.mean(evaluations):.2f}")
-
-        print("\nСтрока таблицы для README.md:")
-
-        print(
-            f"| ГА + NM | {args.runs} | "
-            f"{np.min(values):.10e} | "
-            f"{np.median(values):.10e} | "
-            f"{np.max(values):.10e} | "
-            f"{success_rate:.2f}% | "
-            f"{np.mean(times):.4f} | "
-            f"{np.mean(evaluations):.2f} |"
-        )
+def run_once(tf, seed, nfe):
+    cf = CountedF(tf, nfe)
+    kw = {"constraints": list(tf.constraints)} if tf.constraints else {}
+    t0 = time.perf_counter()
+    res = optimize(cf, list(tf.bounds), max_nfe=nfe, seed=seed, **kw)
+    elapsed = time.perf_counter() - t0
+    x = np.clip(np.asarray(res["x"], dtype=float), tf.lower, tf.upper)
+    fx = tf(x)                                   # независимый пересчёт значения
+    return {"func": tf.name, "seed": seed, "x1": float(x[0]), "x2": float(x[1]), "f": fx,
+            "e": tf.error(fx), "success": bool(tf.error(fx) <= tf.eps and tf.is_feasible(x)),
+            "nfe": cf.nfe, "time_s": elapsed}, res
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--func", default="rastrigin")
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--nfe", type=int, default=10_000)
+    ap.add_argument("--runs", type=int, default=1, help="число запусков с зёрнами seed..seed+runs-1")
+    a = ap.parse_args()
+    tf = get_function(a.func)
+
+    rows = []
+    for s in range(a.seed, a.seed + a.runs):
+        out, _ = run_once(tf, s, a.nfe)
+        rows.append(out)
+        print(f"seed={s:<3} x* = ({out['x1']:.6f}, {out['x2']:.6f})  f(x*) = {out['f']:.10g}  "
+              f"NFE = {out['nfe']}  время = {out['time_s']:.4f} с  {'успех' if out['success'] else ''}")
+    if a.runs == 1:
+        print("JSON:", json.dumps(rows[0], ensure_ascii=False))
+    else:
+        f = np.array([r["f"] for r in rows])
+        t = np.array([r["time_s"] for r in rows])
+        print(f"\n{tf.title}: f* = {tf.f_star:.10g}")
+        print(f"лучшее {f.min():.10g} | медиана {np.median(f):.10g} | худшее {f.max():.10g}")
+        print(f"доля успехов {np.mean([r['success'] for r in rows]):.2f} | "
+              f"время: среднее {t.mean():.4f} с, медиана {np.median(t):.4f} с")
+        print("| Лучшее f | Медиана f | Худшее f | Доля успехов | Среднее время, с | Среднее NFE |")
+        print("|---|---|---|---|---|---|")
+        print(f"| {f.min():.6g} | {np.median(f):.6g} | {f.max():.6g} | "
+              f"{np.mean([r['success'] for r in rows]):.2f} | {t.mean():.4f} | "
+              f"{np.mean([r['nfe'] for r in rows]):.0f} |")
