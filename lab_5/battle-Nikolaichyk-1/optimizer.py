@@ -318,19 +318,27 @@ def optimize(f, bounds, max_nfe=10000,
     }
 
 def optimize_nm(f, bounds, max_nfe=10000, seed=None):
+    if max_nfe < 1:
+        raise ValueError("Бюджет должен быть положительным")
+
     rng = np.random.default_rng(seed)
     lower, upper = np.asarray(bounds, dtype=float).T
     budget = Budget(f, max_nfe)
-    start = rng.uniform(lower, upper)
-    start_value = budget.eval(start)
-    nelder_mead( budget,start,start_value,lower,upper, max_calls=max_nfe - budget.nfe )
+
+    # На каждый старт отводим до 100 вычислений, включая начальную точку.
+    while budget.nfe < max_nfe:
+        start = rng.uniform(lower, upper)
+        start_value = budget.eval(start)
+        nelder_mead(budget, start, start_value, lower, upper, max_calls=99)
 
     return {
         "x": budget.best_x,
         "f": budget.best_f,
         "nfe": budget.nfe,
-        "history": budget.history
+        "history": budget.history,
     }
+
+
 def optimize_ga(f, bounds, max_nfe=10000, seed=None):
 
     rng = np.random.default_rng(seed)
