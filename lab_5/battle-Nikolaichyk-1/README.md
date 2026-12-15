@@ -316,11 +316,11 @@ python demo.py
 
 ## 13. Исходный код
 
-- [optimizer.py](optimizer.py) — реализация методов оптимизации.
-- [functions.py](functions.py) — эталонный набор тестовых функций курса.
-- [run.py](run.py) — запуск программы и расчёт статистики.
-- [demo.py](demo.py) — сравнение методов и построение графиков.
-- [requirements.txt](requirements.txt) — список необходимых библиотек.
+- [optimizer.py](optimizer.py) - реализация методов оптимизации.
+- [functions.py](functions.py) - эталонный набор тестовых функций курса.
+- [run.py](run.py) - запуск программы и расчёт статистики.
+- [demo.py](demo.py) - сравнение методов и построение графиков.
+- [requirements.txt](requirements.txt) - список необходимых библиотек.
 
 ## 14. Источники
 
